@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>物理时序图生成器 GuZhengyu</title>
+    <style>
+        :root {
+            --bg-color: #2c2c2c;
+            --panel-bg: #f5f5f7;
+            --border-color: #d1d1d6;
+            --primary: #2c3e50;
+            --accent: #007aff;
+            --danger: #ff3b30;
+        }
+
+        * { box-sizing: border-box; outline: none; user-select: none; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            background-color: var(--bg-color);
+            color: #333;
+            overflow: hidden;
+        }
+
+        /* --- 左侧侧边栏 --- */
+        .sidebar {
+            width: 400px;
+            min-width: 400px;
+            background: var(--panel-bg);
+            border-right: 1px solid #444;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            z-index: 10;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.3);
+        }
+
+        .sidebar-header {
+            padding: 12px;
+            background: #1c1c1e;
+            color: white;
+            text-align: center;
+            flex-shrink: 0;
+            border-bottom: 1px solid #333;
+        }
+        .sidebar-header h2 { margin: 0; font-size: 1rem; font-weight: 500; letter-spacing: 0.5px; }
+
+        .controls-scroll-area {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 12px;
+        }
+
+        .sidebar-footer {
+            padding: 15px;
+            border-top: 1px solid #d1d1d6;
+            background: #e5e5ea;
+            flex-shrink: 0;
+        }
+
+        /* --- 控件卡片 --- */
+        .control-group {
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 12px;
+            background: #fff;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+        }
+
+        .control-group h3 {
+            margin-top: 0;
+            font-size: 0.85rem;
+            color: #8e8e93;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid #f2f2f7;
+            padding-bottom: 6px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 8px;
+            align-items: flex-end;
+        }
+
+        .field-col {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .tiny-label {
+            font-size: 10px;
+            color: #8e8e93;
+            margin-bottom: 3px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        input[type="text"], 
+        input[type="number"], 
+        select { 
+            width: 100%;
+            padding: 6px 8px; 
+            border: 1px solid #d1d1d6; 
+            border-radius: 6px;
+            font-size: 0.85rem;
+            background: #fff;
+            transition: border 0.2s;
+        }
+        
+        input:focus, select:focus {
+            border-color: var(--accent);
+        }
+        
+        .color-wrapper {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+            background: #fff;
+            border: 1px solid #d1d1d6;
+            padding: 2px;
+            border-radius: 6px;
+        }
+        input[type="color"] {
+            border: none; width: 24px; height: 24px; padding: 0; cursor: pointer; background: none; flex-shrink: 0;
+            border-radius: 4px; overflow: hidden;
+        }
+        input.hex-input {
+            border: none;
+            padding: 2px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-size: 0.7rem;
+            width: 55px;
+        }
+        input.hex-input:focus { border: none; outline: none; }
+
+        button {
+            cursor: pointer;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        button.btn-add { background: var(--accent); color: white; width: 100%; margin-top: 5px; padding: 8px; }
+        button.danger { background: transparent; color: var(--danger); font-size: 0.75rem; padding: 2px 6px; border: 1px solid var(--danger); }
+        button.danger:hover { background: var(--danger); color: white; }
+        button.btn-export { 
+            background: #34c759; 
+            color: white; 
+            width: 100%; 
+            padding: 12px; 
+            font-size: 1rem; 
+            font-weight: 600;
+        }
+
+        /* --- 画布区域 --- */
+        .main-area {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            background-image: radial-gradient(#444 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow: auto;
+        }
+
+        .canvas-wrapper {
+            background: white;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        .pulse-item {
+            background: #fbfbfd;
+            border: 1px solid #e5e5ea;
+            border-left-width: 4px;
+            padding: 8px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+        }
+        .pulse-header {
+            display: flex; 
+            justify-content: space-between; 
+            font-size: 0.75rem; 
+            color: #666;
+            margin-bottom: 6px;
+            font-weight: bold;
+        }
+        .ramp-settings {
+            background-color: #f0f0f5;
+            padding: 8px;
+            border-radius: 6px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="sidebar-header">
+        <h2>时序图控制器 GuZhengyu</h2>
+    </div>
+    
+    <div class="controls-scroll-area" id="controls">
+        <div class="control-group">
+            <h3>Global Settings</h3>
+            <div class="form-row">
+                <div class="field-col">
+                    <span class="tiny-label">总时长 (Time)</span>
+                    <input type="number" id="totalTime" value="120" onchange="updateGlobal('totalTime', this.value)">
+                </div>
+                <div class="field-col">
+                    <span class="tiny-label">线宽 (Width)</span>
+                    <input type="number" id="lineWidth" value="4" step="0.5" onchange="updateGlobal('lineWidth', this.value)">
+                </div>
+            </div>
+        </div>
+
+        <div id="channelsList"></div>
+        <button class="btn-add" onclick="addChannel()">+ 新建通道 (Channel)</button>
+        
+        <br><br>
+        <div id="markersList"></div>
+        <button class="btn-add" style="background:#8e8e93" onclick="addMarker()">+ 新建标注 (Marker)</button>
+    </div>
+
+    <div class="sidebar-footer">
+        <div class="form-row">
+            <div class="field-col">
+                <span class="tiny-label">导出分辨率 (PPI)</span>
+                <select id="exportPPI">
+                    <option value="2">屏幕高清 (Screen 2x)</option>
+                    <option value="4">文档打印 (300 DPI)</option>
+                    <option value="12" selected>论文出版 (1200 DPI)</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn-export" onclick="exportImage()">📷 导出高清图片</button>
+    </div>
+</div>
+
+<div class="main-area">
+    <div class="canvas-wrapper">
+        <canvas id="canvas"></canvas>
+    </div>
+</div>
+
+<script>
+    // --- 数据模型 ---
+    const appState = {
+        totalTime: 120, 
+        lineWidth: 4,
+        channels: [
+            {
+                id: 1,
+                name: "Probe MW",
+                color: "#6a1b9a",      
+                axisColor: "#6a1b9a", 
+                pulses: [
+                    // v8.0: 增加 fontSize 属性，默认 16
+                    { id: 'p1', type: 'rect', start: 25, width: 15, height: 1.5, text: "π/2\n16μs", color: "#6a1b9a", fontSize: 16 },
+                    { id: 'p2', type: 'rect', start: 55, width: 15, height: 1.5, text: "π/2\n16μs", color: "#6a1b9a", fontSize: 16 },
+                    { id: 'p3', type: 'rect', start: 75, width: 20, height: 1.5, text: "π\n32μs", color: "#6a1b9a", fontSize: 16 }
+                ]
+            },
+            {
+                id: 2,
+                name: "STIRAP",
+                color: "#00b894",      
+                axisColor: "#e74c3c",  
+                pulses: [
+                    { id: 'p4', type: 'gaussian', start: 5, width: 12, height: 1.5, text: "", color: "#f1c40f", fontSize: 16 }, 
+                    { id: 'p5', type: 'gaussian', start: 8, width: 12, height: 1.5, text: "", color: "#e74c3c", fontSize: 16 }, 
+                    { id: 'p6', type: 'gaussian', start: 98, width: 12, height: 1.5, text: "", color: "#e74c3c", fontSize: 16 }, 
+                    { id: 'p7', type: 'gaussian', start: 101, width: 12, height: 1.5, text: "", color: "#f1c40f", fontSize: 16 } 
+                ]
+            }
+        ],
+        markers: [
+            { id: 'm1', start: 40, end: 55, label: "RamseyTime" }
+        ]
+    };
+
+    const LAYOUT = {
+        padLeft: 220, padRight: 30, padTop: 30, padBottom: 80,
+        channelHeight: 180, baseWidth: 900
+    };
+
+    let dragInfo = {
+        isDragging: false, type: null, target: null, 
+        channelIndex: null, pulseIndex: null, markerIndex: null,
+        startX: 0, initialValue: 0, timeScale: 0
+    };
+    const canvas = document.getElementById('canvas');
+    let hitRegions = [];
+
+    function colorsMatch(c1, c2) {
+        if (!c1 || !c2) return false;
+        return c1.toLowerCase().trim() === c2.toLowerCase().trim();
+    }
+
+    // --- 区间合并算法 ---
+    function calculateMasks(pulses, timeScale, boxX, boxW) {
+        let intervals = [];
+        pulses.forEach(p => {
+            let s = boxX + p.start * timeScale;
+            let e = s + p.width * timeScale;
+            s = Math.max(boxX, s);
+            e = Math.min(boxX + boxW, e);
+            if(s < e) {
+                intervals.push({start: s, end: e});
+            }
+        });
+
+        if (intervals.length === 0) return [];
+        intervals.sort((a, b) => a.start - b.start);
+
+        let merged = [];
+        let current = intervals[0];
+
+        for (let i = 1; i < intervals.length; i++) {
+            let next = intervals[i];
+            if (current.end >= next.start - 0.1) { 
+                current.end = Math.max(current.end, next.end);
+            } else {
+                merged.push(current);
+                current = next;
+            }
+        }
+        merged.push(current);
+        return merged;
+    }
+
+    // --- 核心渲染 ---
+    function render(exportPPI = null) {
+        const boxX = LAYOUT.padLeft;
+        const boxY = LAYOUT.padTop;
+        const boxW = LAYOUT.baseWidth - LAYOUT.padLeft - LAYOUT.padRight;
+        const boxH = appState.channels.length * LAYOUT.channelHeight;
+
+        if(!exportPPI) dragInfo.timeScale = boxW / appState.totalTime;
+
+        const logicalWidth = LAYOUT.baseWidth;
+        const logicalHeight = boxY + boxH + LAYOUT.padBottom;
+        const dpr = window.devicePixelRatio || 1;
+        const scale = exportPPI ? exportPPI : dpr;
+
+        let targetCanvas = canvas;
+        let ctx = canvas.getContext('2d');
+        if (exportPPI) {
+            targetCanvas = document.createElement('canvas');
+            ctx = targetCanvas.getContext('2d');
+        }
+
+        targetCanvas.width = logicalWidth * scale;
+        targetCanvas.height = logicalHeight * scale;
+        if (!exportPPI) {
+            targetCanvas.style.width = logicalWidth + 'px';
+            targetCanvas.style.height = logicalHeight + 'px';
+        }
+
+        ctx.scale(scale, scale);
+        ctx.clearRect(0, 0, logicalWidth, logicalHeight);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+        if(!exportPPI) hitRegions = [];
+
+        // 黑框
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+        // Clip
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(boxX, boxY, boxW, boxH);
+        ctx.clip();
+
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'butt'; 
+        // v8.0: 移除全局 font 设置，改为按脉冲设置
+
+        const timeScale = boxW / appState.totalTime;
+
+        appState.channels.forEach((channel, index) => {
+            const channelBottomY = boxY + (index * LAYOUT.channelHeight) + LAYOUT.channelHeight;
+            const baselineY = channelBottomY - 20;
+
+            // v7.3: 多重基线叠加
+            let uniqueColors = [...new Set(channel.pulses.map(p => p.color))];
+            if (uniqueColors.length === 0) {
+                uniqueColors.push(channel.color);
+            }
+            uniqueColors.sort((a, b) => {
+                const redHex = "#e74c3c";
+                if (colorsMatch(a, redHex)) return 1; 
+                if (colorsMatch(b, redHex)) return -1;
+                return 0;
+            });
+
+            uniqueColors.forEach(color => {
+                const sameColorPulses = channel.pulses.filter(p => colorsMatch(p.color, color));
+                const masks = calculateMasks(sameColorPulses, timeScale, boxX, boxW);
+
+                ctx.beginPath();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = appState.lineWidth;
+                
+                let currentX = boxX;
+                masks.forEach(mask => {
+                    if (currentX < mask.start) {
+                        ctx.moveTo(currentX, baselineY);
+                        ctx.lineTo(mask.start, baselineY);
+                    }
+                    currentX = Math.max(currentX, mask.end);
+                });
+                if (currentX < boxX + boxW) {
+                    ctx.moveTo(currentX, baselineY);
+                    ctx.lineTo(boxX + boxW, baselineY);
+                }
+                ctx.stroke();
+            });
+
+            // 绘制波形
+            channel.pulses.forEach((pulse, pIndex) => {
+                const x = boxX + pulse.start * timeScale;
+                const w = pulse.width * timeScale;
+                const h = pulse.height * (LAYOUT.channelHeight * 0.4); 
+                
+                if(!exportPPI) {
+                    hitRegions.push({
+                        type: 'pulse', cIdx: index, pIdx: pIndex,
+                        x: x, y: baselineY - h, w: w, h: h, ref: pulse
+                    });
+                }
+
+                ctx.strokeStyle = pulse.color || channel.color;
+                ctx.lineWidth = appState.lineWidth;
+                ctx.beginPath();
+
+                const xStart = Math.max(boxX, x);
+                const xEnd = Math.min(boxX + boxW, x + w);
+
+                if (pulse.type === 'rect') {
+                    if (xStart < xEnd) {
+                        ctx.moveTo(xStart, baselineY); 
+                        ctx.lineTo(xStart, baselineY - h);
+                        ctx.lineTo(xEnd, baselineY - h);
+                        ctx.lineTo(xEnd, baselineY); 
+                    }
+                } else if (pulse.type === 'gaussian') {
+                    const center = x + w / 2;
+                    const sigma = w / 6;
+                    if (xStart < xEnd) {
+                        ctx.moveTo(xStart, baselineY);
+                        for (let px = xStart; px <= xEnd; px += 1) {
+                            const dist = px - center;
+                            const yVal = h * Math.exp(-(dist * dist) / (2 * sigma * sigma));
+                            ctx.lineTo(px, baselineY - yVal);
+                        }
+                        ctx.lineTo(xEnd, baselineY);
+                    }
+                } else if (pulse.type === 'ramp') {
+                    const rise = (pulse.riseTime || 0) * timeScale;
+                    const fall = (pulse.fallTime || 0) * timeScale;
+                    const safeRise = Math.min(rise, w);
+                    const safeFall = Math.min(fall, w - safeRise);
+
+                    const x0 = x; 
+                    const x1 = x + safeRise; 
+                    const x2 = x + w - safeFall; 
+                    const x3 = x + w; 
+                    
+                    ctx.moveTo(x0, baselineY);
+                    ctx.lineTo(x1, baselineY - h);
+                    ctx.lineTo(x2, baselineY - h);
+                    ctx.lineTo(x3, baselineY);
+                }
+                ctx.stroke();
+            });
+
+            if (index < appState.channels.length - 1) {
+                ctx.beginPath();
+                ctx.strokeStyle = "black";
+                ctx.lineWidth = 4;
+                ctx.moveTo(boxX, channelBottomY);
+                ctx.lineTo(boxX + boxW, channelBottomY);
+                ctx.stroke();
+            }
+        });
+
+        appState.markers.forEach((marker, mIndex) => {
+            const x1 = boxX + marker.start * timeScale;
+            const x2 = boxX + marker.end * timeScale;
+            
+            ctx.beginPath();
+            ctx.setLineDash([8, 8]);
+            ctx.strokeStyle = "#999";
+            ctx.lineWidth = 2;
+            
+            const clampedX1 = Math.max(boxX, Math.min(boxX + boxW, x1));
+            const clampedX2 = Math.max(boxX, Math.min(boxX + boxW, x2));
+
+            ctx.moveTo(clampedX1, boxY);
+            ctx.lineTo(clampedX1, boxY + boxH); 
+            ctx.moveTo(clampedX2, boxY);
+            ctx.lineTo(clampedX2, boxY + boxH);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if(!exportPPI) {
+                hitRegions.push({ type: 'marker-start', mIdx: mIndex, x: x1 - 5, y: boxY, w: 10, h: boxH, ref: marker });
+                hitRegions.push({ type: 'marker-end', mIdx: mIndex, x: x2 - 5, y: boxY, w: 10, h: boxH, ref: marker });
+            }
+        });
+
+        ctx.restore(); 
+
+        // 绘制文字 (Clip 外部)
+        // v8.0: 全新文字渲染逻辑
+        ctx.textBaseline = "middle"; // 关键：设置垂直居中基线
+
+        appState.channels.forEach((channel, index) => {
+            const channelTopY = boxY + (index * LAYOUT.channelHeight);
+            
+            ctx.fillStyle = channel.color;
+            ctx.textAlign = "right";
+            ctx.font = "bold 24px Arial"; 
+            ctx.fillText(channel.name, boxX - 25, channelTopY + (LAYOUT.channelHeight / 2));
+
+            const baselineY = channelTopY + LAYOUT.channelHeight - 20;
+            channel.pulses.forEach(pulse => {
+                if (pulse.text) {
+                    const x = boxX + pulse.start * timeScale;
+                    const w = pulse.width * timeScale;
+                    const h = pulse.height * (LAYOUT.channelHeight * 0.4);
+                    
+                    if (x + w > boxX && x < boxX + boxW) {
+                        ctx.fillStyle = pulse.color || channel.color;
+                        ctx.textAlign = "center";
+                        // 使用脉冲自定义的字体大小
+                        const fontSize = pulse.fontSize || 16;
+                        ctx.font = "bold " + fontSize + "px Arial";
+                        
+                        const lines = pulse.text.split('\n');
+                        const lineHeight = fontSize * 1.2;
+                        const textBlockHeight = lines.length * lineHeight;
+
+                        // 计算波形几何中心 Y 坐标
+                        const centerY = baselineY - (h / 2);
+                        // 计算第一行文字的起始 Y (为了让整体块居中)
+                        // 中心点 - 总高度的一半 + 半行高度修正
+                        const startY = centerY - (textBlockHeight / 2) + (lineHeight / 2);
+                        
+                        lines.forEach((line, i) => {
+                            const textY = startY + (i * lineHeight);
+                            const textX = Math.max(boxX + 10, Math.min(boxX + boxW - 10, x + w/2));
+                            ctx.fillText(line, textX, textY);
+                        });
+                    }
+                }
+            });
+        });
+
+        ctx.textBaseline = "alphabetic"; // 恢复默认基线用于 Marker
+        appState.markers.forEach(marker => {
+            const x1 = boxX + marker.start * timeScale;
+            const x2 = boxX + marker.end * timeScale;
+            const arrowY = boxY + boxH + 30; 
+            
+            const clampedX1 = Math.max(boxX, Math.min(boxX + boxW, x1));
+            const clampedX2 = Math.max(boxX, Math.min(boxX + boxW, x2));
+            
+            drawArrow(ctx, clampedX1, arrowY, clampedX2, arrowY);
+            ctx.fillStyle = "black";
+            ctx.textAlign = "center";
+            ctx.font = "20px Arial";
+            ctx.fillText(marker.label, (clampedX1 + clampedX2) / 2, arrowY + 25);
+        });
+
+        return targetCanvas;
+    }
+
+    function drawArrow(ctx, fromx, fromy, tox, toy) {
+        const headlen = 10;
+        const dx = tox - fromx;
+        const dy = toy - fromy;
+        const angle = Math.atan2(dy, dx);
+        ctx.beginPath();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "black";
+        ctx.moveTo(fromx, fromy);
+        ctx.lineTo(tox, toy);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(fromx + headlen * Math.cos(angle + Math.PI / 6), fromy + headlen * Math.sin(angle + Math.PI / 6));
+        ctx.lineTo(fromx, fromy);
+        ctx.lineTo(fromx + headlen * Math.cos(angle - Math.PI / 6), fromy + headlen * Math.sin(angle - Math.PI / 6));
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(tox - headlen * Math.cos(angle - Math.PI / 6), toy - headlen * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(tox, toy);
+        ctx.lineTo(tox - headlen * Math.cos(angle + Math.PI / 6), toy - headlen * Math.sin(angle + Math.PI / 6));
+        ctx.stroke();
+    }
+
+    // --- 交互处理 ---
+    function getMousePos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        return {
+            x: (evt.clientX - rect.left) * (canvas.width / rect.width) / dpr,
+            y: (evt.clientY - rect.top) * (canvas.height / rect.height) / dpr
+        };
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+        const pos = getMousePos(e);
+        for(let region of hitRegions) {
+            if (pos.x >= region.x && pos.x <= region.x + region.w &&
+                pos.y >= region.y && pos.y <= region.y + region.h) {
+                
+                dragInfo.isDragging = true;
+                dragInfo.type = region.type;
+                dragInfo.target = region.ref;
+                dragInfo.startX = pos.x;
+                dragInfo.channelIndex = region.cIdx;
+                dragInfo.pulseIndex = region.pIdx;
+                dragInfo.markerIndex = region.mIdx;
+
+                if (region.type === 'pulse') dragInfo.initialValue = region.ref.start;
+                else if (region.type === 'marker-start') dragInfo.initialValue = region.ref.start;
+                else if (region.type === 'marker-end') dragInfo.initialValue = region.ref.end;
+                return;
+            }
+        }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+        const pos = getMousePos(e);
+        if (dragInfo.isDragging) {
+            const pixelDiff = pos.x - dragInfo.startX;
+            const timeDiff = pixelDiff / dragInfo.timeScale;
+            
+            if (dragInfo.type === 'pulse') {
+                dragInfo.target.start = dragInfo.initialValue + timeDiff;
+                updateUIInput(`p-${dragInfo.channelIndex}-${dragInfo.pulseIndex}-start`, dragInfo.target.start);
+            } else if (dragInfo.type === 'marker-start') {
+                dragInfo.target.start = dragInfo.initialValue + timeDiff;
+                updateUIInput(`m-${dragInfo.markerIndex}-start`, dragInfo.target.start);
+            } else if (dragInfo.type === 'marker-end') {
+                dragInfo.target.end = dragInfo.initialValue + timeDiff;
+                updateUIInput(`m-${dragInfo.markerIndex}-end`, dragInfo.target.end);
+            }
+            render();
+        } else {
+            let hovered = false;
+            for(let region of hitRegions) {
+                if (pos.x >= region.x && pos.x <= region.x + region.w &&
+                    pos.y >= region.y && pos.y <= region.y + region.h) {
+                    hovered = true;
+                    canvas.style.cursor = (region.type === 'pulse') ? 'grab' : 'ew-resize';
+                    break;
+                }
+            }
+            if (!hovered) canvas.style.cursor = 'default';
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        if(dragInfo.isDragging) {
+            dragInfo.isDragging = false;
+            canvas.style.cursor = 'default';
+        }
+    });
+
+    function updateUIInput(id, value) {
+        const el = document.getElementById(id);
+        if(el) el.value = Math.round(value * 10) / 10;
+    }
+
+    function buildUI() {
+        const container = document.getElementById('channelsList');
+        container.innerHTML = '';
+
+        appState.channels.forEach((channel, cIndex) => {
+            const div = document.createElement('div');
+            div.className = 'control-group';
+            div.innerHTML = `
+                <h3>
+                    CH ${cIndex + 1}
+                    <button class="danger" onclick="removeChannel(${cIndex})">删除</button>
+                </h3>
+                <div class="form-row">
+                    <div class="field-col" style="flex:1.5">
+                        <span class="tiny-label">通道名称 (Label)</span>
+                        <input type="text" value="${channel.name}" oninput="updateChannel(${cIndex}, 'name', this.value)">
+                    </div>
+                    <div class="field-col" style="flex:1">
+                        <span class="tiny-label">字色 (Label)</span>
+                        <div class="color-wrapper">
+                            <input type="color" value="${channel.color}" oninput="updateChannel(${cIndex}, 'color', this.value)">
+                            <input type="text" class="hex-input" value="${channel.color}" onchange="updateChannel(${cIndex}, 'color', this.value)">
+                        </div>
+                    </div>
+                    <div class="field-col" style="flex:1">
+                        <span class="tiny-label">轴线 (Axis)</span>
+                        <div class="color-wrapper">
+                            <input type="color" value="${channel.axisColor || channel.color}" oninput="updateChannel(${cIndex}, 'axisColor', this.value)">
+                            <input type="text" class="hex-input" value="${channel.axisColor || channel.color}" onchange="updateChannel(${cIndex}, 'axisColor', this.value)">
+                        </div>
+                    </div>
+                </div>
+                <hr style="border:0; border-top:1px solid #f2f2f7; margin:10px 0;">
+                <div id="pulses-${cIndex}"></div>
+                <button class="btn-add" style="background:#f2f2f7; color:#007aff; font-weight:600;" onclick="addPulse(${cIndex})">+ 新增脉冲</button>
+            `;
+            container.appendChild(div);
+
+            const pulseContainer = div.querySelector(`#pulses-${cIndex}`);
+            channel.pulses.forEach((pulse, pIndex) => {
+                const pDiv = document.createElement('div');
+                pDiv.className = 'pulse-item';
+                pDiv.style.borderLeftColor = pulse.color || channel.color;
+                
+                let rampSettingsHTML = '';
+                if (pulse.type === 'ramp') {
+                    rampSettingsHTML = `
+                    <div class="form-row ramp-settings">
+                        <div class="field-col">
+                            <span class="tiny-label">上升沿 (Rise)</span>
+                            <input type="number" value="${pulse.riseTime || 0}" oninput="updatePulse(${cIndex}, ${pIndex}, 'riseTime', parseFloat(this.value))">
+                        </div>
+                        <div class="field-col">
+                            <span class="tiny-label">下降沿 (Fall)</span>
+                            <input type="number" value="${pulse.fallTime || 0}" oninput="updatePulse(${cIndex}, ${pIndex}, 'fallTime', parseFloat(this.value))">
+                        </div>
+                    </div>
+                    `;
+                }
+
+                pDiv.innerHTML = `
+                    <div class="pulse-header">
+                        <span>脉冲 ${pIndex+1}</span>
+                        <span style="cursor:pointer; color:#ff3b30;" onclick="removePulse(${cIndex}, ${pIndex})">× 删除</span>
+                    </div>
+                    <div class="form-row">
+                        <div class="field-col" style="flex:1.5">
+                            <span class="tiny-label">波形类型 (Type)</span>
+                            <select onchange="updatePulse(${cIndex}, ${pIndex}, 'type', this.value)">
+                                <option value="rect" ${pulse.type === 'rect' ? 'selected' : ''}>矩形 (Rect)</option>
+                                <option value="gaussian" ${pulse.type === 'gaussian' ? 'selected' : ''}>高斯 (Gauss)</option>
+                                <option value="ramp" ${pulse.type === 'ramp' ? 'selected' : ''}>梯形 (Ramp)</option>
+                            </select>
+                        </div>
+                        <div class="field-col" style="flex:1">
+                            <span class="tiny-label">颜色 (Hex)</span>
+                             <div class="color-wrapper">
+                                <input type="color" value="${pulse.color}" oninput="updatePulse(${cIndex}, ${pIndex}, 'color', this.value)">
+                                <input type="text" class="hex-input" value="${pulse.color}" onchange="updatePulse(${cIndex}, ${pIndex}, 'color', this.value)">
+                            </div>
+                        </div>
+                    </div>
+                    ${rampSettingsHTML}
+                    <div class="form-row">
+                        <div class="field-col">
+                            <span class="tiny-label">开始时间 (t)</span>
+                            <input type="number" id="p-${cIndex}-${pIndex}-start" value="${Math.round(pulse.start*10)/10}" oninput="updatePulse(${cIndex}, ${pIndex}, 'start', parseFloat(this.value))">
+                        </div>
+                        <div class="field-col">
+                            <span class="tiny-label">宽度 (w)</span>
+                            <input type="number" value="${pulse.width}" oninput="updatePulse(${cIndex}, ${pIndex}, 'width', parseFloat(this.value))">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="field-col">
+                            <span class="tiny-label">相对高度 (Amp)</span>
+                            <input type="number" id="p-${cIndex}-${pIndex}-height" value="${pulse.height}" step="0.1" oninput="updatePulse(${cIndex}, ${pIndex}, 'height', parseFloat(this.value))">
+                        </div>
+                        <div class="field-col" style="flex:1">
+                            <span class="tiny-label">字号 (Font Size)</span>
+                            <input type="number" value="${pulse.fontSize || 16}" min="8" step="1" oninput="updatePulse(${cIndex}, ${pIndex}, 'fontSize', parseFloat(this.value))">
+                        </div>
+                    </div>
+                     <div class="form-row">
+                        <div class="field-col" style="flex:2">
+                            <span class="tiny-label">标注文字 (Text)</span>
+                            <input type="text" value="${pulse.text.replace(/\n/g, '\\n')}" onchange="updatePulse(${cIndex}, ${pIndex}, 'text', this.value.replace(/\\\\n/g, '\\n'))">
+                        </div>
+                    </div>
+                `;
+                pulseContainer.appendChild(pDiv);
+            });
+        });
+
+        const mContainer = document.getElementById('markersList');
+        mContainer.innerHTML = '';
+        appState.markers.forEach((marker, mIndex) => {
+            const div = document.createElement('div');
+            div.className = 'control-group';
+            div.innerHTML = `
+                <h3>标注 (Marker) ${mIndex + 1} <button class="danger" onclick="removeMarker(${mIndex})">删除</button></h3>
+                 <div class="form-row">
+                    <div class="field-col">
+                        <span class="tiny-label">标签内容 (Label)</span>
+                        <input type="text" value="${marker.label}" oninput="updateMarker(${mIndex}, 'label', this.value)">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field-col">
+                        <span class="tiny-label">开始 (Start)</span>
+                        <input type="number" id="m-${mIndex}-start" value="${Math.round(marker.start*10)/10}" oninput="updateMarker(${mIndex}, 'start', parseFloat(this.value))">
+                    </div>
+                    <div class="field-col">
+                        <span class="tiny-label">结束 (End)</span>
+                        <input type="number" id="m-${mIndex}-end" value="${Math.round(marker.end*10)/10}" oninput="updateMarker(${mIndex}, 'end', parseFloat(this.value))">
+                    </div>
+                </div>
+            `;
+            mContainer.appendChild(div);
+        });
+    }
+
+    function updateGlobal(key, val) { appState[key] = parseFloat(val); render(); }
+    
+    function updateChannel(idx, key, val) { 
+        appState.channels[idx][key] = val; 
+        render(); 
+        if(key === 'color' || key === 'axisColor') buildUI();
+    }
+    
+    function updatePulse(cIdx, pIdx, key, val) { 
+        if (key === 'type') {
+            const pulse = appState.channels[cIdx].pulses[pIdx];
+            pulse.height = 1.5;
+            if (val === 'ramp') {
+                if (pulse.riseTime === undefined) pulse.riseTime = 2;
+                if (pulse.fallTime === undefined) pulse.fallTime = 2;
+            }
+            pulse[key] = val; 
+            render();
+            buildUI();
+            return;
+        }
+        
+        // v8.0: 确保fontSize是数字
+        if (key === 'fontSize') {
+             val = parseFloat(val) || 16;
+        }
+
+        appState.channels[cIdx].pulses[pIdx][key] = val; 
+        render(); 
+        if(key === 'color') buildUI();
+    }
+    
+    function updateMarker(idx, key, val) { appState.markers[idx][key] = val; render(); }
+    
+    function addChannel() {
+        appState.channels.push({ id: Date.now(), name: "Channel", color: "#000000", axisColor: "#000000", pulses: [] });
+        buildUI(); render();
+    }
+    function removeChannel(idx) {
+        if(confirm("确定删除该通道吗？")) {
+            appState.channels.splice(idx, 1);
+            buildUI(); render();
+        }
+    }
+    function addPulse(cIdx) {
+        // v8.0: 新建脉冲默认字号16
+        appState.channels[cIdx].pulses.push({ type: 'rect', start: 0, width: 10, height: 1.5, text: "", color: appState.channels[cIdx].color, fontSize: 16 });
+        buildUI(); render();
+    }
+    function removePulse(cIdx, pIdx) {
+        appState.channels[cIdx].pulses.splice(pIdx, 1);
+        buildUI(); render();
+    }
+    function addMarker() {
+        appState.markers.push({ start: 0, end: 20, label: "Time" });
+        buildUI(); render();
+    }
+    function removeMarker(idx) {
+        appState.markers.splice(idx, 1);
+        buildUI(); render();
+    }
+    function exportImage() {
+        const ppiScale = parseFloat(document.getElementById('exportPPI').value);
+        const highResCanvas = render(ppiScale);
+        const link = document.createElement('a');
+        link.download = 'experiment_sequence_HQ.png';
+        link.href = highResCanvas.toDataURL('image/png');
+        link.click();
+        render(); 
+    }
+
+    buildUI();
+    render();
+    window.addEventListener('resize', () => render());
+
+</script>
+</body>
+</html>
